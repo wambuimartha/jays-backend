@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Redis;
 use Tests\TestCase;
 
 class StaffEndToEndAuthTest extends TestCase
@@ -31,10 +31,12 @@ class StaffEndToEndAuthTest extends TestCase
         ]);
         $otpReq->assertStatus(200);
 
-        // Overwrite with known code in Redis
+        // Overwrite with known code in cache
         $appKey = config('app.key');
         $loginKey = 'otp:login:' . hash('sha256', 'admin@jayshomestays.com');
-        Redis::hset($loginKey, 'hash', hash_hmac('sha256', '123456', $appKey));
+        $loginPayload = Cache::get($loginKey);
+        $loginPayload['hash'] = hash_hmac('sha256', '123456', $appKey);
+        Cache::put($loginKey, $loginPayload, 600);
 
         // 3. Verify OTP sign in
         $loginRes = $this->postJson('/api/auth/otp/verify', [
@@ -53,7 +55,9 @@ class StaffEndToEndAuthTest extends TestCase
         $reauthReq->assertStatus(200);
 
         $reauthKey = 'otp:reauth:' . hash('sha256', 'admin@jayshomestays.com');
-        Redis::hset($reauthKey, 'hash', hash_hmac('sha256', '654321', $appKey));
+        $reauthPayload = Cache::get($reauthKey);
+        $reauthPayload['hash'] = hash_hmac('sha256', '654321', $appKey);
+        Cache::put($reauthKey, $reauthPayload, 600);
 
         // 5. Set initial password with reauth OTP
         $setPassRes = $this->withHeader('Authorization', "Bearer {$token}")

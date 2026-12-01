@@ -7,10 +7,10 @@ use App\Mail\PasswordChangedMail;
 use App\Models\User;
 use App\Services\OtpService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\Redis;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -26,12 +26,12 @@ class AuthTest extends TestCase
             $h = hash('sha256', $email);
             RateLimiter::clear("pw-email:{$h}");
             RateLimiter::clear("otp-email:{$h}");
-            Redis::del("otp:login:{$h}");
-            Redis::del("otp:reauth:{$h}");
-            Redis::del("otp:join:{$h}");
-            Redis::del("otp_cooldown:login:{$h}");
-            Redis::del("otp_cooldown:reauth:{$h}");
-            Redis::del("otp_cooldown:join:{$h}");
+            Cache::forget("otp:login:{$h}");
+            Cache::forget("otp:reauth:{$h}");
+            Cache::forget("otp:join:{$h}");
+            Cache::forget("otp_cooldown:login:{$h}");
+            Cache::forget("otp_cooldown:reauth:{$h}");
+            Cache::forget("otp_cooldown:join:{$h}");
         }
     }
 
@@ -48,7 +48,7 @@ class AuthTest extends TestCase
         $resKnown->assertStatus(200)
                  ->assertJsonStructure(['message', 'expires_in', 'cooldown_seconds']);
 
-        Mail::assertQueued(OtpNotificationMail::class);
+        Mail::assertSent(OtpNotificationMail::class);
 
         // Unknown email
         Mail::fake();
@@ -56,7 +56,7 @@ class AuthTest extends TestCase
         $resUnknown->assertStatus(200)
                    ->assertJsonStructure(['message', 'expires_in', 'cooldown_seconds']);
 
-        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
     }
 
     public function test_otp_verification_and_login_success()
@@ -70,9 +70,9 @@ class AuthTest extends TestCase
         $otpService = app(OtpService::class);
         $otpService->generateAndSend('loginuser@example.com', 'login', '127.0.0.1', false);
 
-        // Get code from Redis hash to test
+        // Get code from cache to test
         $key = 'otp:login:' . hash('sha256', 'loginuser@example.com');
-        $this->assertTrue(Redis::exists($key) > 0);
+        $this->assertTrue(Cache::has($key));
 
         // Attempt with wrong code
         $wrongRes = $this->postJson('/api/auth/otp/verify', [
@@ -81,11 +81,13 @@ class AuthTest extends TestCase
         ]);
         $wrongRes->assertStatus(422);
 
-        // Set a known code in Redis
+        // Set a known code in cache
         $appKey = config('app.key');
         $code = '123456';
         $hash = hash_hmac('sha256', $code, $appKey);
-        Redis::hset($key, 'hash', $hash);
+        $payload = Cache::get($key);
+        $payload['hash'] = $hash;
+        Cache::put($key, $payload, 600);
 
         // Verify with right code
         $res = $this->postJson('/api/auth/otp/verify', [
@@ -104,7 +106,7 @@ class AuthTest extends TestCase
         $otpService->generateAndSend($email, 'login', '127.0.0.1', false);
 
         $key = 'otp:login:' . hash('sha256', $email);
-        $this->assertTrue(Redis::exists($key) > 0);
+        $this->assertTrue(Cache::has($key));
 
         for ($i = 1; $i <= 5; $i++) {
             $otpService->verify($email, '999999', 'login');
@@ -112,7 +114,7 @@ class AuthTest extends TestCase
 
         // On 6th attempt or after max, key is deleted
         $this->assertFalse($otpService->verify($email, '999999', 'login'));
-        $this->assertEquals(0, Redis::exists($key));
+        $this->assertFalse(Cache::has($key));
     }
 
     public function test_password_sign_in_flow_and_failures()
@@ -199,12 +201,14 @@ class AuthTest extends TestCase
                     ]);
         $res->assertStatus(422);
 
-        // 2. Set OTP in Redis
+        // 2. Set OTP in cache
         $appKey = config('app.key');
         $key = 'otp:reauth:' . hash('sha256', 'guard@example.com');
-        Redis::hset($key, 'hash', hash_hmac('sha256', '654321', $appKey));
-        Redis::hset($key, 'attempts', 0);
-        Redis::expire($key, 600);
+        Cache::put($key, [
+            'hash' => hash_hmac('sha256', '654321', $appKey),
+            'attempts' => 0,
+            'expires_at' => time() + 600,
+        ], 600);
 
         // Setting password with OTP succeeds
         $setRes = $this->withHeader('Authorization', "Bearer {$token}")

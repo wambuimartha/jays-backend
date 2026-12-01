@@ -3,10 +3,9 @@
 namespace App\Services;
 
 use App\Mail\OtpNotificationMail;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\Redis;
 
 class OtpService
 {
@@ -52,9 +51,9 @@ class OtpService
         }
 
         // Resend cooldown check (60s)
-        $cooldown = Redis::ttl($this->cooldownKey($purpose, $email));
-        if ($cooldown > 0) {
-            return ['allowed' => false, 'reason' => 'cooldown', 'retry_after' => $cooldown];
+        $cooldownUntil = Cache::get($this->cooldownKey($purpose, $email));
+        if ($cooldownUntil && $cooldownUntil > time()) {
+            return ['allowed' => false, 'reason' => 'cooldown', 'retry_after' => (int) ($cooldownUntil - time())];
         }
 
         return ['allowed' => true];
@@ -80,16 +79,18 @@ class OtpService
         $otpKey = $this->otpKey($purpose, $email);
         $cooldownKey = $this->cooldownKey($purpose, $email);
 
-        // Store hash and zero attempts in Redis
-        Redis::hset($otpKey, 'hash', $codeHash);
-        Redis::hset($otpKey, 'attempts', 0);
-        Redis::expire($otpKey, $this->ttl);
+        // Store hash and zero attempts in cache
+        Cache::put($otpKey, [
+            'hash' => $codeHash,
+            'attempts' => 0,
+            'expires_at' => time() + $this->ttl,
+        ], $this->ttl);
 
         // Set cooldown key
-        Redis::setex($cooldownKey, $this->resendSeconds, '1');
+        Cache::put($cooldownKey, time() + $this->resendSeconds, $this->resendSeconds);
 
         if ($shouldMail) {
-            Mail::to(strtolower(trim($email)))->queue(new OtpNotificationMail(
+            Mail::to(strtolower(trim($email)))->send(new OtpNotificationMail(
                 code: $code,
                 purpose: $purpose,
                 ttlMinutes: (int) ceil($this->ttl / 60)
@@ -106,19 +107,29 @@ class OtpService
     public function verify(string $email, string $code, string $purpose = 'login'): bool
     {
         $otpKey = $this->otpKey($purpose, $email);
+        $payload = Cache::get($otpKey);
 
-        if (!Redis::exists($otpKey)) {
+        if (!is_array($payload)) {
             return false;
         }
 
-        // Increment attempts first to close parallel guessing race
-        $attempts = Redis::hincrby($otpKey, 'attempts', 1);
+        $expiresAt = (int) ($payload['expires_at'] ?? 0);
+        if ($expiresAt <= time()) {
+            Cache::forget($otpKey);
+            return false;
+        }
+
+        // Increment attempts first
+        $attempts = ((int) ($payload['attempts'] ?? 0)) + 1;
         if ($attempts > $this->maxAttempts) {
-            Redis::del($otpKey);
+            Cache::forget($otpKey);
             return false;
         }
 
-        $storedHash = Redis::hget($otpKey, 'hash');
+        $payload['attempts'] = $attempts;
+        Cache::put($otpKey, $payload, max(1, $expiresAt - time()));
+
+        $storedHash = $payload['hash'] ?? null;
         if (!$storedHash) {
             return false;
         }
@@ -127,8 +138,8 @@ class OtpService
         $providedHash = hash_hmac('sha256', trim($code), $appKey);
 
         if (hash_equals($storedHash, $providedHash)) {
-            Redis::del($otpKey);
-            Redis::del($this->cooldownKey($purpose, $email));
+            Cache::forget($otpKey);
+            Cache::forget($this->cooldownKey($purpose, $email));
             return true;
         }
 
