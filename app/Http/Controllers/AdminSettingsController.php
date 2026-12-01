@@ -1,0 +1,211 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Agreement;
+use App\Models\AuditLog;
+use App\Models\HostApplication;
+use App\Models\MessageTemplate;
+use App\Models\Setting;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class AdminSettingsController extends Controller
+{
+    /**
+     * GET /api/admin/settings
+     */
+    public function index(): JsonResponse
+    {
+        $settingKeys = [
+            'score_approve',
+            'score_conditional',
+            'score_defer',
+            'retention_months',
+            'calendar_stale_days',
+            'target_homes',
+            'guest_features_enabled',
+        ];
+
+        $settings = [];
+        foreach ($settingKeys as $key) {
+            $settings[$key] = setting($key);
+        }
+
+        $agreements = Agreement::orderBy('type')
+            ->orderByDesc('is_active')
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn ($a) => [
+                'id'        => $a->id,
+                'type'      => $a->type,
+                'title'     => $a->title,
+                'version'   => $a->version,
+                'content'   => $a->content,
+                'is_active' => (bool) $a->is_active,
+            ]);
+
+        $templates = MessageTemplate::orderBy('name')->get();
+
+        $archiveList = HostApplication::with(['user:id,name,email', 'evaluation:application_id,decision'])
+            ->where('status', 'archived')
+            ->orderByDesc('updated_at')
+            ->get()
+            ->map(fn ($app) => [
+                'id'              => $app->id,
+                'name'            => $app->user?->name ?? 'Unknown',
+                'email'           => $app->user?->email ?? '',
+                'outcome'         => $app->evaluation?->decision ?? 'archived',
+                'archived_at'     => $app->updated_at?->toDateString(),
+                'retention_until' => $app->retention_until?->toDateString(),
+            ]);
+
+        $auditLog = AuditLog::with('user:id,name')
+            ->orderByDesc('created_at')
+            ->limit(50)
+            ->get()
+            ->map(fn ($log) => [
+                'id'         => $log->id,
+                'action'     => $log->action,
+                'user_name'  => $log->user?->name ?? 'System',
+                'details'    => $log->details,
+                'created_at' => $log->created_at?->toIso8601String(),
+            ]);
+
+        return response()->json([
+            'settings'     => $settings,
+            'agreements'   => $agreements,
+            'templates'    => $templates,
+            'archive_list' => $archiveList,
+            'audit_log'    => $auditLog,
+        ]);
+    }
+
+    /**
+     * PUT /api/admin/settings
+     */
+    public function update(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'score_approve'          => ['sometimes', 'integer', 'min:0', 'max:30'],
+            'score_conditional'      => ['sometimes', 'integer', 'min:0', 'max:30'],
+            'score_defer'            => ['sometimes', 'integer', 'min:0', 'max:30'],
+            'retention_months'       => ['sometimes', 'integer', 'min:1', 'max:120'],
+            'calendar_stale_days'    => ['sometimes', 'integer', 'min:1', 'max:365'],
+            'target_homes'           => ['sometimes', 'integer', 'min:1', 'max:10000'],
+            'guest_features_enabled' => ['sometimes', 'boolean'],
+        ]);
+
+        foreach ($data as $key => $value) {
+            Setting::updateOrCreate(
+                ['key' => $key],
+                ['value' => $value]
+            );
+        }
+
+        audit('admin.settings.updated', 'Setting', ['updated_keys' => array_keys($data)]);
+
+        $updated = [];
+        foreach (array_keys($data) as $key) {
+            $updated[$key] = setting($key);
+        }
+
+        return response()->json([
+            'message'  => 'Settings updated.',
+            'settings' => $updated,
+        ]);
+    }
+
+    /**
+     * POST /api/admin/agreements/{id}/new-version
+     */
+    public function publishAgreementVersion(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'title'   => ['required', 'string', 'max:255'],
+            'version' => ['required', 'string', 'max:50'],
+            'content' => ['required', 'string'],
+        ]);
+
+        $old = Agreement::findOrFail($id);
+
+        Agreement::where('type', $old->type)->update(['is_active' => false]);
+
+        $newAgreement = Agreement::create([
+            'type'      => $old->type,
+            'title'     => $data['title'],
+            'version'   => $data['version'],
+            'content'   => $data['content'],
+            'is_active' => true,
+        ]);
+
+        audit('admin.agreement.new_version', $newAgreement, [
+            'previous_id' => $old->id,
+            'version'     => $data['version'],
+        ]);
+
+        return response()->json([
+            'message'   => 'New agreement version published.',
+            'agreement' => $newAgreement,
+        ], 201);
+    }
+
+    /**
+     * PUT /api/admin/templates/{id}
+     */
+    public function updateTemplate(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'name'    => ['sometimes', 'string', 'max:255'],
+            'subject' => ['sometimes', 'string', 'max:255'],
+            'body'    => ['sometimes', 'string'],
+        ]);
+
+        $template = MessageTemplate::findOrFail($id);
+        $template->update($data);
+
+        audit('admin.template.updated', $template, ['code' => $template->code]);
+
+        return response()->json([
+            'message'  => 'Template updated.',
+            'template' => $template->fresh(),
+        ]);
+    }
+
+    /**
+     * DELETE /api/admin/archive/{id}
+     */
+    public function purgeArchive(Request $request, int $id): JsonResponse
+    {
+        $request->validate([
+            'confirmation' => ['required', 'string', 'in:PURGE'],
+        ]);
+
+        $application = HostApplication::where('id', $id)
+            ->where('status', 'archived')
+            ->firstOrFail();
+
+        $appId = $application->id;
+        $userId = $application->user_id;
+        $application->delete();
+
+        audit('admin.archive.purged', 'HostApplication', [
+            'application_id' => $appId,
+            'user_id'        => $userId,
+        ]);
+
+        return response()->json(['message' => 'Archived application purged.']);
+    }
+
+    /**
+     * GET /api/admin/audit-log
+     */
+    public function auditLog(): JsonResponse
+    {
+        $logs = AuditLog::with('user:id,name')
+            ->orderByDesc('created_at')
+            ->paginate(50);
+
+        return response()->json($logs);
+    }
+}
