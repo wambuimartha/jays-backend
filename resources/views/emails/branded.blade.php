@@ -15,11 +15,9 @@
             <td style="background-color:#294C40; padding:24px 28px; text-align:left;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
-                  <td style="vertical-align:middle; width:72px;">
+                  <td style="vertical-align:middle; width:64px;">
                     @if(isset($message) && file_exists(public_path('images/jays-homely-logo.png')))
-                      <div style="background:#FFFFFF; border-radius:10px; padding:6px 8px; display:inline-block;">
-                        <img src="{{ $message->embed(public_path('images/jays-homely-logo.png')) }}" alt="JAYS Homely" width="54" style="display:block; height:auto; border:0;">
-                      </div>
+                      <img src="{{ $message->embed(public_path('images/jays-homely-logo.png')) }}" alt="JAYS Homely" width="60" style="display:block; height:auto; border:0; background:transparent;">
                     @endif
                   </td>
                   <td style="vertical-align:middle; padding-left:14px;">
