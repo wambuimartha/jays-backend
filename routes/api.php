@@ -7,6 +7,7 @@ use App\Http\Controllers\AdminEvaluationController;
 use App\Http\Controllers\AdminHostsController;
 use App\Http\Controllers\AdminRequestsController;
 use App\Http\Controllers\AdminSettingsController;
+use App\Http\Controllers\AdminWhatsAppController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HostApplicationController;
 use App\Http\Controllers\HostAgreementsController;
@@ -111,6 +112,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/hosts', [AdminHostsController::class, 'index']);
         Route::get('/hosts/{id}', [AdminHostsController::class, 'show']);
         Route::post('/hosts/{id}/enforce', [AdminHostsController::class, 'enforce']);
+        Route::post('/hosts/{host}/whatsapp-nudge', [AdminWhatsAppController::class, 'nudgeHost'])
+            ->middleware('throttle:10,1');
 
         Route::get('/changes', [AdminChangesController::class, 'index']);
         Route::post('/changes/{id}/approve', [AdminChangesController::class, 'approveChange']);
@@ -121,6 +124,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::get('/settings', [AdminSettingsController::class, 'index']);
         Route::put('/settings', [AdminSettingsController::class, 'update']);
+        Route::get('/settings/whatsapp-template', [AdminWhatsAppController::class, 'getTemplate']);
+        Route::put('/settings/whatsapp-template', [AdminWhatsAppController::class, 'updateTemplate']);
         Route::post('/agreements/{id}/new-version', [AdminSettingsController::class, 'publishAgreementVersion']);
         Route::put('/templates/{id}', [AdminSettingsController::class, 'updateTemplate']);
         Route::get('/audit-log', [AdminSettingsController::class, 'auditLog']);

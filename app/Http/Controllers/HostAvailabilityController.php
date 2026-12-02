@@ -34,7 +34,7 @@ class HostAvailabilityController extends Controller
         $dates = AvailabilityDate::where('property_id', $property->id)
             ->whereBetween('date', [$start, $end])
             ->get(['date', 'status'])
-            ->keyBy('date');
+            ->keyBy(fn ($d) => $d->date->toDateString());
 
         // Build full month map
         $calendar = [];

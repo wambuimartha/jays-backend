@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Mail\HostInvitationMail;
 use App\Models\AccessRequest;
 use App\Models\Invitation;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -23,9 +24,13 @@ class AdminRequestsController extends Controller
             $query->where('status', $request->input('status'));
         }
 
-        $requests = $query->orderByDesc('created_at')->get()->map(function ($ar) {
+        $emails = $query->pluck('email')->map(fn ($e) => strtolower(trim((string) $e)))->filter()->unique()->all();
+        $usersByEmail = User::whereIn('email', $emails)->pluck('id', 'email');
+
+        $requests = $query->orderByDesc('created_at')->get()->map(function ($ar) use ($usersByEmail) {
             $data = $ar->toArray();
             $data['latest_invitation'] = $ar->invitations->first();
+            $data['host_id'] = $usersByEmail[strtolower(trim((string) $ar->email))] ?? null;
             unset($data['invitations']);
             return $data;
         });
@@ -40,27 +45,38 @@ class AdminRequestsController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
-        return response()->json(['data' => $invitations]);
+        $emails = $invitations->pluck('email')->map(fn ($e) => strtolower(trim((string) $e)))->filter()->unique()->all();
+        $usersByEmail = User::whereIn('email', $emails)->pluck('id', 'email');
+
+        $mapped = $invitations->map(function ($inv) use ($usersByEmail) {
+            $row = $inv->toArray();
+            $row['host_id'] = $usersByEmail[strtolower(trim((string) $inv->email))] ?? null;
+            return $row;
+        });
+
+        return response()->json(['data' => $mapped]);
     }
 
     // POST /api/admin/invitations/direct  — invite someone who never submitted a request
     public function directInvite(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'name'          => ['nullable', 'string', 'max:255'],
-            'email'         => ['required', 'email', 'max:255'],
-            'phone'         => ['nullable', 'string', 'max:50'],
-            'personal_note' => ['nullable', 'string', 'max:2000'],
+            'name'            => ['nullable', 'string', 'max:255'],
+            'email'           => ['required', 'email', 'max:255'],
+            'phone'           => ['nullable', 'string', 'max:50'],
+            'personal_note'   => ['nullable', 'string', 'max:2000'],
+            'whatsapp_opt_in' => ['sometimes', 'boolean'],
         ]);
 
         $rawToken  = Str::random(64);
         $tokenHash = hash('sha256', $rawToken);
         $name      = trim($data['name'] ?? '') ?: 'Host Partner';
+        $email     = strtolower(trim($data['email']));
 
         $invitation = Invitation::create([
             'access_request_id' => null,
             'name'              => $name,
-            'email'             => strtolower(trim($data['email'])),
+            'email'             => $email,
             'phone'             => $data['phone'] ?? null,
             'personal_note'     => $data['personal_note'] ?? null,
             'token_hash'        => $tokenHash,
@@ -70,6 +86,24 @@ class AdminRequestsController extends Controller
             'last_sent_at'      => now(),
         ]);
 
+        $hostUser = User::where('email', $email)->first();
+        if (!$hostUser && !empty($data['whatsapp_opt_in']) && !empty($data['phone'])) {
+            $hostUser = User::create([
+                'name'            => $name,
+                'email'           => $email,
+                'phone'           => $data['phone'],
+                'whatsapp_opt_in' => true,
+                'role'            => 'host',
+                'status'          => 'active',
+                'access_level'    => 'applicant',
+            ]);
+        } elseif ($hostUser && !empty($data['whatsapp_opt_in'])) {
+            $hostUser->update([
+                'phone'           => $hostUser->phone ?: ($data['phone'] ?? null),
+                'whatsapp_opt_in' => true,
+            ]);
+        }
+
         $this->queueInvitationEmail($invitation, $rawToken, $request->user()->name);
 
         audit('admin.invitation.direct', $invitation, [
@@ -77,7 +111,10 @@ class AdminRequestsController extends Controller
             'name'  => $invitation->name,
         ]);
 
-        return response()->json(['data' => $invitation->fresh()], 201);
+        return response()->json([
+            'data'    => $invitation->fresh(),
+            'host_id' => $hostUser?->id,
+        ], 201);
     }
 
     // POST /api/admin/requests/{id}/invite

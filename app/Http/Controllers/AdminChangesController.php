@@ -33,10 +33,18 @@ class AdminChangesController extends Controller
                 'created_at'    => $change->created_at,
             ]);
 
-        $calendarStatus = Property::get()->map(function ($property) use ($staleThreshold) {
+        $calendarStatus = Property::with('user:id,name')->get()->map(function ($property) use ($staleThreshold) {
+            $displayName = trim((string) $property->name);
+            if ($displayName === '') {
+                $displayName = $property->user?->name
+                    ? "{$property->user->name}'s Homestay"
+                    : "Property #{$property->id}";
+            }
+
             return [
                 'id'                         => $property->id,
-                'name'                       => $property->name,
+                'name'                       => $displayName,
+                'host_name'                  => $property->user?->name,
                 'last_calendar_confirmed_at' => $property->last_calendar_confirmed_at,
                 'is_calendar_stale'          => is_null($property->last_calendar_confirmed_at)
                     || $property->last_calendar_confirmed_at < $staleThreshold,

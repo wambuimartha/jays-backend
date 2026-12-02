@@ -21,9 +21,9 @@ class OtpNotificationMail extends Mailable
     public function envelope(): Envelope
     {
         $subject = match ($this->purpose) {
-            'join' => 'Your JAYS Homestays invitation verification code',
-            'reauth' => 'Your JAYS Homestays security verification code',
-            default => 'Your JAYS Homestays sign-in code',
+            'join' => 'Your JAYS Homely invitation verification code',
+            'reauth' => 'Your JAYS Homely security verification code',
+            default => 'Your JAYS Homely sign-in code',
         };
 
         return new Envelope(subject: $subject);
@@ -31,20 +31,24 @@ class OtpNotificationMail extends Mailable
 
     public function content(): Content
     {
+        $safeCode = e($this->code);
+        $bodyHtml = "
+            <p style=\"margin:0 0 12px; font-size:16px;\">Your single-use verification code is:</p>
+            <div style=\"background:#EEF0E8; border:1px solid #D9DFD2; border-radius:12px; padding:20px; text-align:center; margin:20px 0;\">
+                <span style=\"font-family:Georgia, 'Times New Roman', serif; font-size:34px; font-weight:bold; letter-spacing:10px; color:#294C40;\">{$safeCode}</span>
+            </div>
+            <p style=\"margin:0; font-size:14px; color:#6B6F69;\">
+                This code expires in <strong>{$this->ttlMinutes} minutes</strong> and can only be used once. If you did not request this code, you can safely ignore this email.
+            </p>
+        ";
+
         return new Content(
-            htmlString: "
-                <div style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #2D302D;\">
-                    <div style=\"background: #294C40; color: #FFFFFF; padding: 16px 24px; border-radius: 12px; margin-bottom: 24px;\">
-                        <h2 style=\"margin: 0; font-family: Georgia, serif;\">JAYS Homestays</h2>
-                        <p style=\"margin: 4px 0 0; opacity: 0.85; font-size: 13px;\">More Than a Stay. A Shared Life.</p>
-                    </div>
-                    <p style=\"font-size: 16px; line-height: 1.5;\">Your single-use verification code is:</p>
-                    <div style=\"background: #EEF0E8; border: 1px solid #E4DCCD; border-radius: 8px; padding: 16px; text-align: center; margin: 24px 0;\">
-                        <span style=\"font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #294C40;\">{$this->code}</span>
-                    </div>
-                    <p style=\"font-size: 14px; color: #6B6F69;\">This code expires in {$this->ttlMinutes} minutes. If you did not request this code, you can safely ignore this email.</p>
-                </div>
-            "
+            view: 'emails.branded',
+            with: [
+                'title' => 'Your JAYS Homely verification code',
+                'subtitle' => 'Sign-in & Security Verification',
+                'bodyHtml' => $bodyHtml,
+            ]
         );
     }
 }

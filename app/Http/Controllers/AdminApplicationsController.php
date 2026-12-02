@@ -22,9 +22,11 @@ class AdminApplicationsController extends Controller
                 $answers = is_array($app->answers) ? $app->answers : (json_decode($app->answers, true) ?? []);
                 return [
                     'id'           => $app->id,
+                    'user_id'      => $app->user_id,
                     'status'       => $app->status,
                     'submitted_at' => $app->submitted_at,
                     'user'         => $app->user ? [
+                        'id'    => $app->user->id,
                         'name'  => $app->user->name,
                         'email' => $app->user->email,
                         'city'  => $answers['location'] ?? $answers['city_neighbourhood'] ?? null,

@@ -7,6 +7,7 @@ use App\Models\AvailabilityDate;
 use App\Models\ComplianceDocument;
 use App\Models\EnforcementAction;
 use App\Models\HostApplication;
+use App\Models\NotificationLog;
 use App\Models\Property;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -38,14 +39,23 @@ class AdminHostsController extends Controller
                 ? ComplianceDocument::where('user_id', $user->id)->where('status', 'verified')->count()
                 : 0;
 
+            $lastNudge = NotificationLog::where('user_id', $user->id)
+                ->where('channel', 'whatsapp_manual')
+                ->where('template', 'whatsapp_nudge')
+                ->where('status', 'opened')
+                ->with('actor:id,name')
+                ->orderByDesc('sent_at')
+                ->first();
+
             return [
-                'id'            => $user->id,
-                'name'          => $user->name,
-                'email'         => $user->email,
-                'phone'         => $user->phone,
-                'status'        => $user->status,
-                'access_level'  => $user->access_level,
-                'property'      => $property ? [
+                'id'              => $user->id,
+                'name'            => $user->name,
+                'email'           => $user->email,
+                'phone'           => $user->phone,
+                'whatsapp_opt_in' => (bool) $user->whatsapp_opt_in,
+                'status'          => $user->status,
+                'access_level'    => $user->access_level,
+                'property'        => $property ? [
                     'id'                         => $property->id,
                     'name'                       => $property->name,
                     'status'                     => $property->status,
@@ -53,6 +63,10 @@ class AdminHostsController extends Controller
                     'is_calendar_stale'          => $isCalendarStale,
                 ] : null,
                 'verified_docs_count' => $verifiedDocsCount,
+                'last_nudge' => $lastNudge ? [
+                    'sent_at'    => $lastNudge->sent_at?->toIso8601String(),
+                    'actor_name' => $lastNudge->actor?->name ?? 'Admin',
+                ] : null,
             ];
         });
 
@@ -105,17 +119,30 @@ class AdminHostsController extends Controller
             ? (is_null($property->last_calendar_confirmed_at) || $property->last_calendar_confirmed_at < $staleThreshold)
             : null;
 
+        $lastNudge = NotificationLog::where('user_id', $user->id)
+            ->where('channel', 'whatsapp_manual')
+            ->where('template', 'whatsapp_nudge')
+            ->where('status', 'opened')
+            ->with('actor:id,name')
+            ->orderByDesc('sent_at')
+            ->first();
+
         return response()->json([
             'data' => [
                 'user'                  => [
-                    'id'           => $user->id,
-                    'name'         => $user->name,
-                    'email'        => $user->email,
-                    'phone'        => $user->phone,
-                    'role'         => $user->role,
-                    'status'       => $user->status,
-                    'access_level' => $user->access_level,
+                    'id'              => $user->id,
+                    'name'            => $user->name,
+                    'email'           => $user->email,
+                    'phone'           => $user->phone,
+                    'whatsapp_opt_in' => (bool) $user->whatsapp_opt_in,
+                    'role'            => $user->role,
+                    'status'          => $user->status,
+                    'access_level'    => $user->access_level,
                 ],
+                'last_nudge' => $lastNudge ? [
+                    'sent_at'    => $lastNudge->sent_at?->toIso8601String(),
+                    'actor_name' => $lastNudge->actor?->name ?? 'Admin',
+                ] : null,
                 'application'           => $application ? [
                     'id'           => $application->id,
                     'status'       => $application->status,

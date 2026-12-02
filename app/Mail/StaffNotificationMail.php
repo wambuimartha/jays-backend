@@ -28,22 +28,31 @@ class StaffNotificationMail extends Mailable implements ShouldQueue
     {
         $rows = '';
         foreach ($this->details as $label => $val) {
-            $rows .= "<tr><td style=\"padding: 6px 12px; font-weight: bold; color: #294C40; border-bottom: 1px solid #E4DCCD;\">{$label}</td><td style=\"padding: 6px 12px; border-bottom: 1px solid #E4DCCD;\">{$val}</td></tr>";
+            $safeLabel = e((string) $label);
+            $safeVal = e((string) $val);
+            $rows .= "<tr><td style=\"padding:8px 12px; font-weight:bold; color:#294C40; border-bottom:1px solid #E4DCCD; width:36%;\">{$safeLabel}</td><td style=\"padding:8px 12px; border-bottom:1px solid #E4DCCD;\">{$safeVal}</td></tr>";
         }
 
+        $adminUrl = rtrim((string) env('FRONTEND_URL', 'http://localhost:5173'), '/') . '/admin';
+        $safeHeadline = e($this->headline);
+
+        $bodyHtml = "
+            <p style=\"font-size:16px; font-weight:600; color:#294C40; margin:0 0 14px;\">{$safeHeadline}</p>
+            <table style=\"width:100%; border-collapse:collapse; margin-bottom:20px; font-size:14px;\">
+                {$rows}
+            </table>
+            <p style=\"font-size:13px; color:#6B6F69; margin:0;\">
+                Log into the admin portal at <a href=\"{$adminUrl}\" style=\"color:#A85A38;\">{$adminUrl}</a> to review.
+            </p>
+        ";
+
         return new Content(
-            htmlString: "
-                <div style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;\">
-                    <div style=\"background: #294C40; color: #FFFFFF; padding: 16px 24px; border-radius: 12px; margin-bottom: 24px;\">
-                        <h2 style=\"margin: 0; font-family: Georgia, serif;\">JAYS Operations Alert</h2>
-                        <p style=\"margin: 4px 0 0; opacity: 0.85;\">{$this->headline}</p>
-                    </div>
-                    <table style=\"width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 14px;\">
-                        {$rows}
-                    </table>
-                    <p style=\"font-size: 13px; color: #6B6F69;\">Log into the admin portal at http://localhost:5173/admin to manage requests.</p>
-                </div>
-            "
+            view: 'emails.branded',
+            with: [
+                'title' => 'JAYS Homely Operations Alert',
+                'subtitle' => 'Operations Alert',
+                'bodyHtml' => $bodyHtml,
+            ]
         );
     }
 }

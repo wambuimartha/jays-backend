@@ -28,6 +28,11 @@ return [
         'score_conditional' => 18,
         'score_defer' => 12,
         'guest_features_enabled' => false,
+        'whatsapp_nudge_template' => 'Dear {name}, you have an update from JAYS Homestays. Please check your email (and spam folder) or sign in to the host portal. Thank you.',
+    ],
+
+    'whatsapp' => [
+        'driver' => env('WHATSAPP_DRIVER', 'manual'),
     ],
 
     'property_types' => [
