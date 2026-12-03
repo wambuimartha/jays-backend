@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
+
     'password' => [
         'min_length' => 10,
         'max_length' => 72,

@@ -33,7 +33,7 @@ class StaffNotificationMail extends Mailable implements ShouldQueue
             $rows .= "<tr><td style=\"padding:8px 12px; font-weight:bold; color:#294C40; border-bottom:1px solid #E4DCCD; width:36%;\">{$safeLabel}</td><td style=\"padding:8px 12px; border-bottom:1px solid #E4DCCD;\">{$safeVal}</td></tr>";
         }
 
-        $adminUrl = rtrim((string) env('FRONTEND_URL', 'http://localhost:5173'), '/') . '/admin';
+        $adminUrl = rtrim((string) config('jays.frontend_url'), '/') . '/admin';
         $safeHeadline = e($this->headline);
 
         $bodyHtml = "

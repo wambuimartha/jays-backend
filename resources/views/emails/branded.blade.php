@@ -16,7 +16,9 @@
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td style="vertical-align:middle; width:64px;">
-                    @if(isset($message) && file_exists(public_path('images/jays-homely-logo.png')))
+                    @if(isset($message) && file_exists(public_path('images/jays-homely-logo-white.png')))
+                      <img src="{{ $message->embed(public_path('images/jays-homely-logo-white.png')) }}" alt="JAYS Homely" width="60" style="display:block; height:auto; border:0; background:transparent;">
+                    @elseif(isset($message) && file_exists(public_path('images/jays-homely-logo.png')))
                       <img src="{{ $message->embed(public_path('images/jays-homely-logo.png')) }}" alt="JAYS Homely" width="60" style="display:block; height:auto; border:0; background:transparent;">
                     @endif
                   </td>

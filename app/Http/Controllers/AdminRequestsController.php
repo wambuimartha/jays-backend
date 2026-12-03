@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\AccessRequestDeclinedMail;
 use App\Mail\HostInvitationMail;
 use App\Models\AccessRequest;
 use App\Models\Invitation;
@@ -157,18 +158,30 @@ class AdminRequestsController extends Controller
     // POST /api/admin/requests/{id}/decline
     public function decline(Request $request, int $id): JsonResponse
     {
-        $request->validate([
-            'reason' => ['required', 'string'],
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
+        ], [
+            'reason.required' => 'Please provide a reason for declining this request.',
+            'reason.min' => 'Please provide a clear reason (at least 3 characters).',
         ]);
+
+        $reason = trim($validated['reason']);
 
         $accessRequest = AccessRequest::findOrFail($id);
         $accessRequest->update([
             'status'          => 'declined',
-            'declined_reason' => $request->input('reason'),
+            'declined_reason' => $reason,
         ]);
 
+        if (!empty($accessRequest->email)) {
+            Mail::to($accessRequest->email)->queue(new AccessRequestDeclinedMail(
+                recipientName: $accessRequest->name,
+                reason: $reason,
+            ));
+        }
+
         audit('admin.request.declined', $accessRequest, [
-            'reason' => $request->input('reason'),
+            'reason' => $reason,
         ]);
 
         return response()->json(['data' => $accessRequest->fresh()]);
@@ -212,8 +225,8 @@ class AdminRequestsController extends Controller
 
     private function queueInvitationEmail(Invitation $invitation, string $rawToken, ?string $inviterName): void
     {
-        $frontendUrl = env('FRONTEND_URL', 'http://localhost:5173');
-        $inviteUrl   = rtrim($frontendUrl, '/') . '/join?token=' . $rawToken;
+        $frontendUrl = rtrim((string) config('jays.frontend_url'), '/');
+        $inviteUrl   = $frontendUrl . '/join?token=' . $rawToken;
 
         Mail::to($invitation->email)->queue(new HostInvitationMail(
             recipientName: $invitation->name,
