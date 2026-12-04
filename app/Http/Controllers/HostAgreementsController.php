@@ -156,6 +156,9 @@ class HostAgreementsController extends Controller
             if ($user->property) {
                 $user->property->update(['status' => 'active']);
             }
+            \App\Models\HostApplication::where('user_id', $user->id)
+                ->where('status', 'awaiting_agreement')
+                ->update(['status' => 'agreed']);
             audit('host_activated', 'Host activated after signing all agreements.', [
                 'user_id' => $user->id,
             ]);

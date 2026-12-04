@@ -13,11 +13,16 @@ class AdminApplicationsController extends Controller
     public function index(Request $request): JsonResponse
     {
         $applications = HostApplication::with([
-            'user:id,name,email',
+            'user:id,name,email,access_level',
             'evaluation:application_id,total_score,suggested_outcome,decision',
         ])->orderByDesc('submitted_at')->get();
 
-        $grouped = $applications->groupBy('status')->map(function ($group) {
+        $grouped = $applications->groupBy(function ($app) {
+            if ($app->status === 'awaiting_agreement' && $app->user?->access_level === 'active') {
+                return 'agreed';
+            }
+            return $app->status;
+        })->map(function ($group) {
             return $group->map(function ($app) {
                 $answers = is_array($app->answers) ? $app->answers : (json_decode($app->answers, true) ?? []);
                 return [
