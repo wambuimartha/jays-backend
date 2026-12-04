@@ -80,6 +80,10 @@ class HostAgreementsController extends Controller
             'full_name' => $request->full_name,
         ]);
 
+        if (!$user->whatsapp_opt_in) {
+            $user->update(['whatsapp_opt_in' => true]);
+        }
+
         $this->checkAndActivateHost($user);
 
         return response()->json([
@@ -122,6 +126,10 @@ class HostAgreementsController extends Controller
             'full_name' => $request->full_name,
             'count' => $agreements->count(),
         ]);
+
+        if (!$user->whatsapp_opt_in) {
+            $user->update(['whatsapp_opt_in' => true]);
+        }
 
         $this->checkAndActivateHost($user);
 

@@ -95,7 +95,9 @@ class AdminEvaluationController extends Controller
                 'deferred'    => 'defer',
                 'rejected'    => 'reject',
             ];
-            if (($decisionToOutcome[$data['decision']] ?? null) !== $existingEval->suggested_outcome
+            $isPassingApprove = $data['decision'] === 'approved' && (int) ($existingEval->total_score ?? 0) >= 15;
+            if (!$isPassingApprove
+                && ($decisionToOutcome[$data['decision']] ?? null) !== $existingEval->suggested_outcome
                 && empty(trim((string) ($data['decision_override_reason'] ?? '')))) {
                 return response()->json([
                     'message' => 'A reason is required when overriding the suggested evaluation outcome.',

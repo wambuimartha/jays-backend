@@ -48,6 +48,8 @@ class HostInvitationMail extends Mailable implements ShouldQueue
 
             <div style=\"text-align:center; margin:26px 0;\">
                 <a href=\"{$safeUrl}\"
+                   target=\"_blank\"
+                   rel=\"noopener\"
                    style=\"display:inline-block; background:#A85A38; color:#FFFFFF; text-decoration:none;
                           padding:14px 32px; border-radius:50px; font-size:16px; font-weight:600;\">
                     Accept your invitation &rarr;
@@ -70,10 +72,14 @@ class HostInvitationMail extends Mailable implements ShouldQueue
             <p style=\"font-size:13px; color:#6B6F69; text-align:center; margin:16px 0 0;\">
                 This invitation link is valid for <strong>30 days</strong>. If it expires, contact us and we will resend it.
             </p>
-            <p style=\"font-size:12px; color:#8A8E88; margin:18px 0 0; word-break:break-all;\">
-                If the button does not work, copy and paste this link into your browser:<br>
-                <span style=\"color:#294C40;\">{$safeUrl}</span>
-            </p>
+            <div style=\"background:#FAF6ED; border:1px solid #E4DCCD; border-radius:10px; padding:12px 16px; margin:18px 0 0; text-align:center;\">
+                <p style=\"margin:0; font-size:12.5px; color:#6B6F69;\">
+                    Having trouble with the button?
+                    <a href=\"{$safeUrl}\" target=\"_blank\" rel=\"noopener\" style=\"color:#A85A38; font-weight:600; text-decoration:underline;\">
+                        Open your personal invitation link
+                    </a>
+                </p>
+            </div>
         ";
 
         return new Content(

@@ -9,9 +9,11 @@ use App\Models\EnforcementAction;
 use App\Models\HostApplication;
 use App\Models\NotificationLog;
 use App\Models\Property;
+use App\Models\PropertyPhoto;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class AdminHostsController extends Controller
 {
@@ -81,14 +83,40 @@ class AdminHostsController extends Controller
 
         $user = User::findOrFail($id);
 
-        // Application with evaluation
+        // Application with evaluation, references & verification steps
         $application = HostApplication::where('user_id', $id)
-            ->with('evaluation:application_id,total_score,suggested_outcome,decision')
+            ->with([
+                'evaluation',
+                'references',
+                'verificationSteps',
+            ])
             ->latest()
             ->first();
 
         // Property
         $property = Property::where('user_id', $id)->first();
+
+        // Confirmed availability calendar dates
+        $availabilityDates = $property
+            ? AvailabilityDate::where('property_id', $property->id)
+                ->where('date', '>=', now()->toDateString())
+                ->orderBy('date')
+                ->limit(120)
+                ->get(['id', 'date', 'status', 'note'])
+            : collect();
+
+        // Application & property photos
+        $applicationPhotos = $application
+            ? PropertyPhoto::where('application_id', $application->id)
+                ->orderBy('order')
+                ->get(['id', 'caption', 'order', 'created_at'])
+            : collect();
+
+        $propertyPhotos = $property
+            ? PropertyPhoto::where('property_id', $property->id)
+                ->orderBy('order')
+                ->get(['id', 'caption', 'order', 'created_at'])
+            : collect();
 
         // Agreement acceptances
         $agreementAcceptances = AgreementAcceptance::where('user_id', $id)
@@ -144,19 +172,84 @@ class AdminHostsController extends Controller
                     'actor_name' => $lastNudge->actor?->name ?? 'Admin',
                 ] : null,
                 'application'           => $application ? [
-                    'id'           => $application->id,
-                    'status'       => $application->status,
-                    'submitted_at' => $application->submitted_at,
-                    'total_score'  => optional($application->evaluation)->total_score,
+                    'id'                 => $application->id,
+                    'status'             => $application->status,
+                    'submitted_at'       => $application->submitted_at,
+                    'total_score'        => optional($application->evaluation)->total_score,
+                    'evaluation'         => $application->evaluation,
+                    'answers'            => $application->answers,
+                    'references'         => $application->references,
+                    'verification_steps' => $application->verificationSteps,
                 ] : null,
-                'property'              => $property,
-                'agreement_acceptances' => $agreementAcceptances,
-                'compliance_documents'  => $complianceDocuments,
-                'enforcement_actions'   => $enforcementActions,
+                'property'                => $property,
+                'availability_dates'      => $availabilityDates,
+                'application_photos'      => $applicationPhotos,
+                'property_photos'         => $propertyPhotos,
+                'agreement_acceptances'   => $agreementAcceptances,
+                'compliance_documents'    => $complianceDocuments,
+                'enforcement_actions'     => $enforcementActions,
                 'calendar_last_confirmed' => $property?->last_calendar_confirmed_at,
-                'is_calendar_stale'     => $isCalendarStale,
+                'is_calendar_stale'       => $isCalendarStale,
             ],
         ]);
+    }
+
+    // POST /api/admin/hosts/{id}/photos
+    public function uploadPhoto(Request $request, int $id): JsonResponse
+    {
+        $request->validate([
+            'photo'   => ['required', 'image', 'max:5120'],
+            'caption' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $user = User::findOrFail($id);
+        $property = Property::firstOrCreate(
+            ['user_id' => $user->id],
+            [
+                'name'   => ($user->name ?: 'Host') . "'s Homestay",
+                'status' => $user->status === 'active' ? 'active' : 'draft',
+            ]
+        );
+
+        $existingCount = PropertyPhoto::where('property_id', $property->id)->count();
+        if ($existingCount >= 15) {
+            return response()->json(['message' => 'Maximum 15 house photos allowed per property.'], 422);
+        }
+
+        $path = $request->file('photo')->store('property-photos', 'private');
+        $photo = PropertyPhoto::create([
+            'application_id' => null,
+            'property_id'    => $property->id,
+            'path'           => $path,
+            'caption'        => $request->input('caption'),
+            'order'          => $existingCount + 1,
+        ]);
+
+        audit('admin.host.photo_uploaded', $property, [
+            'photo_id' => $photo->id,
+            'host_id'  => $user->id,
+        ]);
+
+        return response()->json([
+            'data' => [
+                'id'         => $photo->id,
+                'caption'    => $photo->caption,
+                'order'      => $photo->order,
+                'created_at' => $photo->created_at,
+            ],
+        ], 201);
+    }
+
+    // DELETE /api/admin/photos/{photoId}
+    public function deletePhoto(int $photoId): JsonResponse
+    {
+        $photo = PropertyPhoto::findOrFail($photoId);
+        if ($photo->path && Storage::disk('private')->exists($photo->path)) {
+            Storage::disk('private')->delete($photo->path);
+        }
+        $photo->delete();
+
+        return response()->json(['message' => 'Photo deleted.']);
     }
 
     // POST /api/admin/hosts/{id}/enforce

@@ -123,6 +123,10 @@ class HostApplicationController extends Controller
             'submitted_at' => now(),
         ]);
 
+        if (!$user->whatsapp_opt_in) {
+            $user->update(['whatsapp_opt_in' => true]);
+        }
+
         // Sync references from answers
         $refs = $request->input('answers.references', []);
         if (!empty($refs)) {

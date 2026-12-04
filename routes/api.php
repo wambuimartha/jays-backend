@@ -17,6 +17,7 @@ use App\Http\Controllers\HostDocumentsController;
 use App\Http\Controllers\HostPropertyController;
 use App\Http\Controllers\JoinController;
 use App\Http\Controllers\MetaController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PublicController;
 use Illuminate\Support\Facades\Route;
 
@@ -43,6 +44,7 @@ Route::prefix('join')->group(function () {
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+    Route::get('/notifications', [NotificationController::class, 'index']);
     Route::put('/me/profile', [AuthController::class, 'updateProfile']);
     Route::post('/me/password/otp', [AuthController::class, 'requestPasswordOtp']);
     Route::put('/me/password', [AuthController::class, 'updatePassword']);
@@ -111,6 +113,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::get('/hosts', [AdminHostsController::class, 'index']);
         Route::get('/hosts/{id}', [AdminHostsController::class, 'show']);
+        Route::post('/hosts/{id}/photos', [AdminHostsController::class, 'uploadPhoto']);
+        Route::delete('/photos/{photoId}', [AdminHostsController::class, 'deletePhoto']);
         Route::post('/hosts/{id}/enforce', [AdminHostsController::class, 'enforce']);
         Route::post('/hosts/{host}/whatsapp-nudge', [AdminWhatsAppController::class, 'nudgeHost'])
             ->middleware('throttle:10,1');
