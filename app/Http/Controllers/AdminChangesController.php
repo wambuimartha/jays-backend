@@ -153,6 +153,17 @@ class AdminChangesController extends Controller
             }
             $property->fill($filteredData);
             $property->save();
+
+            if (!empty($proposedData['remove_photo_ids']) && is_array($proposedData['remove_photo_ids'])) {
+                $ids = array_map('intval', $proposedData['remove_photo_ids']);
+                $photosToRemove = \App\Models\PropertyPhoto::where('property_id', $property->id)
+                    ->whereIn('id', $ids)
+                    ->get();
+                foreach ($photosToRemove as $p) {
+                    Storage::disk('private')->delete($p->path);
+                    $p->delete();
+                }
+            }
         }
 
         $changeRequest->update([

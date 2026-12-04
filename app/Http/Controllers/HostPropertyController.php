@@ -80,6 +80,8 @@ class HostPropertyController extends Controller
             'proposed.bathrooms' => ['nullable', 'integer', 'min:1', 'max:10'],
             'proposed.amenities' => ['nullable', 'array'],
             'proposed.safety_features' => ['nullable', 'array'],
+            'proposed.remove_photo_ids' => ['nullable', 'array'],
+            'proposed.remove_photo_ids.*' => ['integer'],
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -148,20 +150,12 @@ class HostPropertyController extends Controller
 
     /**
      * DELETE /api/host/property/photos/{id}
+     * Hosts cannot delete live property photos directly; must go through change-request approval.
      */
     public function deletePhoto(Request $request, int $id): JsonResponse
     {
-        $user = $request->user();
-        $property = $user->property;
-
-        if (!$property) {
-            return response()->json(['error' => 'No property found.'], 404);
-        }
-
-        $photo = PropertyPhoto::where('id', $id)->where('property_id', $property->id)->firstOrFail();
-        Storage::disk('private')->delete($photo->path);
-        $photo->delete();
-
-        return response()->json(['message' => 'Photo deleted.']);
+        return response()->json([
+            'error' => 'Removing property photos requires an approved change request from JAYS.',
+        ], 403);
     }
 }
