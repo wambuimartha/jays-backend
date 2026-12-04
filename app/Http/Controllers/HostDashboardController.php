@@ -73,7 +73,7 @@ class HostDashboardController extends Controller
             'documents' => [
                 'total_uploaded' => $documents->count(),
                 'verified' => $verifiedDocs,
-                'required' => 4,
+                'required' => 5,
             ],
             'property' => $property ? [
                 'id' => $property->id,

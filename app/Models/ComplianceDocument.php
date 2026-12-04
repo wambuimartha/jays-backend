@@ -10,7 +10,7 @@ class ComplianceDocument extends Model
     protected $fillable = [
         'user_id',
         'property_id',
-        'type', // licence, tax_records, insurance, safety
+        'type', // id_passport, licence, tax_records, insurance, safety
         'file_path',
         'file_name',
         'status', // pending_review, verified, more_info_needed
