@@ -136,10 +136,12 @@ class HostApplicationController extends Controller
             $category = 'home_stay';
         }
         $hostNames = trim((string) ($answers['host_names'] ?? $user->name ?? 'Host'));
+        $rawPropertyName = trim((string) ($answers['property_name'] ?? ''));
+        $propertyName = Property::ensureHomestaySuffix($rawPropertyName, $hostNames);
         Property::updateOrCreate(
             ['user_id' => $user->id],
             [
-                'name' => $hostNames !== '' ? "{$hostNames}'s Homestay" : 'My Homestay',
+                'name' => $propertyName,
                 'category' => $category,
                 'property_type' => $answers['property_type'] ?? 'Private room',
                 'guest_access' => $answers['guest_access'] ?? 'Private room',

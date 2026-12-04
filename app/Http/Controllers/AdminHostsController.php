@@ -206,7 +206,7 @@ class AdminHostsController extends Controller
         $property = Property::firstOrCreate(
             ['user_id' => $user->id],
             [
-                'name'   => ($user->name ?: 'Host') . "'s Homestay",
+                'name'   => Property::ensureHomestaySuffix(null, $user->name),
                 'status' => $user->status === 'active' ? 'active' : 'draft',
             ]
         );
@@ -253,7 +253,7 @@ class AdminHostsController extends Controller
         $property = Property::firstOrCreate(
             ['user_id' => $user->id],
             [
-                'name'   => ($user->name ?: 'Host') . "'s Homestay",
+                'name'   => Property::ensureHomestaySuffix(null, $user->name),
                 'status' => $user->status === 'active' ? 'active' : 'draft',
             ]
         );

@@ -90,11 +90,27 @@ class OtpService
         Cache::put($cooldownKey, time() + $this->resendSeconds, $this->resendSeconds);
 
         if ($shouldMail) {
-            Mail::to(strtolower(trim($email)))->send(new OtpNotificationMail(
-                code: $code,
-                purpose: $purpose,
-                ttlMinutes: (int) ceil($this->ttl / 60)
-            ));
+            try {
+                Mail::to(strtolower(trim($email)))->send(new OtpNotificationMail(
+                    code: $code,
+                    purpose: $purpose,
+                    ttlMinutes: (int) ceil($this->ttl / 60)
+                ));
+            } catch (\Throwable $e) {
+                Cache::forget($otpKey);
+                Cache::forget($cooldownKey);
+                \Illuminate\Support\Facades\Log::error('OTP email delivery failed', [
+                    'email_hash' => $emailHash,
+                    'purpose' => $purpose,
+                    'error' => $e->getMessage(),
+                ]);
+
+                return [
+                    'allowed' => false,
+                    'reason' => 'mail_failed',
+                    'retry_after' => 5,
+                ];
+            }
         }
 
         return [

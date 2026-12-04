@@ -37,7 +37,13 @@ class AuthController extends Controller
         );
 
         if (!$result['allowed']) {
-            $status = $result['reason'] === 'rate_limited' ? 429 : 429;
+            if ($result['reason'] === 'mail_failed') {
+                return response()->json([
+                    'message' => 'We could not send your sign-in code email right now. Please try again in a moment.',
+                    'retry_after' => $result['retry_after'],
+                ], 503);
+            }
+
             $msg = $result['reason'] === 'cooldown'
                 ? "Please wait {$result['retry_after']} seconds before requesting another code."
                 : "Too many code requests. Please try again in {$result['retry_after']} seconds.";
@@ -45,7 +51,7 @@ class AuthController extends Controller
             return response()->json([
                 'message' => $msg,
                 'retry_after' => $result['retry_after'],
-            ], $status);
+            ], 429);
         }
 
         return response()->json([
@@ -178,6 +184,13 @@ class AuthController extends Controller
         );
 
         if (!$result['allowed']) {
+            if ($result['reason'] === 'mail_failed') {
+                return response()->json([
+                    'message' => 'We could not send your verification code email right now. Please try again in a moment.',
+                    'retry_after' => $result['retry_after'],
+                ], 503);
+            }
+
             return response()->json([
                 'message' => $result['reason'] === 'cooldown'
                     ? "Please wait {$result['retry_after']} seconds before requesting another code."

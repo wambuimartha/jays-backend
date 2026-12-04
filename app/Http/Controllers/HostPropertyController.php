@@ -86,6 +86,10 @@ class HostPropertyController extends Controller
         // Filter out nulls
         $proposed = array_filter($data['proposed'], fn ($v) => $v !== null);
 
+        if (isset($proposed['name'])) {
+            $proposed['name'] = Property::ensureHomestaySuffix($proposed['name'], $user->name);
+        }
+
         if (empty($proposed)) {
             return response()->json(['error' => 'No changes provided.'], 422);
         }

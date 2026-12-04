@@ -54,6 +54,22 @@ class Property extends Model
         return $this->hasMany(CalendarDeclaration::class);
     }
 
+    public static function ensureHomestaySuffix(?string $name, ?string $fallbackHostName = null): string
+    {
+        $trimmed = trim((string) $name);
+        if ($trimmed === '') {
+            $host = trim((string) $fallbackHostName);
+            $base = $host !== '' ? "{$host}'s" : 'My';
+            return "{$base} Homestay";
+        }
+
+        if (preg_match('/\bhomestay$/i', $trimmed)) {
+            return $trimmed;
+        }
+
+        return "{$trimmed} Homestay";
+    }
+
     public function isCalendarStale(int $staleDays = 14): bool
     {
         if (!$this->last_calendar_confirmed_at) {

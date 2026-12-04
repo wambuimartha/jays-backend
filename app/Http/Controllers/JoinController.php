@@ -83,6 +83,13 @@ class JoinController extends Controller
         );
 
         if (!$result['allowed']) {
+            if ($result['reason'] === 'mail_failed') {
+                return response()->json([
+                    'message' => 'We could not send your verification email right now. Please try again in a moment.',
+                    'retry_after' => $result['retry_after'],
+                ], 503);
+            }
+
             return response()->json([
                 'message' => $result['reason'] === 'cooldown'
                     ? "Please wait {$result['retry_after']} seconds before requesting another code."
@@ -157,6 +164,7 @@ class JoinController extends Controller
         Property::firstOrCreate(
             ['user_id' => $user->id],
             [
+                'name' => Property::ensureHomestaySuffix(null, $invitation->name),
                 'status' => 'pending',
                 'category' => 'home_stay',
                 'property_type' => 'Private room',

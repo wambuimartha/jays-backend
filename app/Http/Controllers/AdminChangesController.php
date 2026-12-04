@@ -41,19 +41,89 @@ class AdminChangesController extends Controller
                     : "Property #{$property->id}";
             }
 
+            $today = now()->toDateString();
+            $openDaysCount = AvailabilityDate::where('property_id', $property->id)
+                ->where('date', '>=', $today)
+                ->where('status', 'open')
+                ->count();
+            $blockedDaysCount = AvailabilityDate::where('property_id', $property->id)
+                ->where('date', '>=', $today)
+                ->whereIn('status', ['blocked_host', 'blocked_admin'])
+                ->count();
+
             return [
                 'id'                         => $property->id,
+                'user_id'                    => $property->user_id,
                 'name'                       => $displayName,
                 'host_name'                  => $property->user?->name,
                 'last_calendar_confirmed_at' => $property->last_calendar_confirmed_at,
                 'is_calendar_stale'          => is_null($property->last_calendar_confirmed_at)
                     || $property->last_calendar_confirmed_at < $staleThreshold,
+                'open_days_count'            => $openDaysCount,
+                'blocked_days_count'         => $blockedDaysCount,
             ];
         });
 
         return response()->json([
             'pending_changes' => $pendingChanges,
             'calendar_status' => $calendarStatus,
+        ]);
+    }
+
+    // GET /api/admin/calendars/{propertyId}?month=YYYY-MM
+    public function showCalendar(Request $request, int $propertyId): JsonResponse
+    {
+        $property = Property::with('user:id,name,email,phone')->findOrFail($propertyId);
+
+        $month = $request->query('month', now()->format('Y-m'));
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $month = now()->format('Y-m');
+        }
+
+        [$year, $mon] = explode('-', $month);
+        $start = "{$year}-{$mon}-01";
+        $end = date('Y-m-t', strtotime($start));
+
+        $dates = AvailabilityDate::where('property_id', $property->id)
+            ->whereBetween('date', [$start, $end])
+            ->get(['date', 'status', 'reason'])
+            ->keyBy(fn ($d) => $d->date->toDateString());
+
+        $calendar = [];
+        $reasons = [];
+        $counts = ['open' => 0, 'blocked_host' => 0, 'blocked_admin' => 0, 'closed' => 0];
+
+        $current = new \DateTime($start);
+        $endDate = new \DateTime($end);
+        while ($current <= $endDate) {
+            $key = $current->format('Y-m-d');
+            $entry = $dates->get($key);
+            $status = $entry?->status ?? 'closed';
+            $calendar[$key] = $status;
+            if ($entry?->reason) {
+                $reasons[$key] = $entry->reason;
+            }
+            $counts[$status] = ($counts[$status] ?? 0) + 1;
+            $current->modify('+1 day');
+        }
+
+        $staleDays = (int) setting('calendar_stale_days', 30);
+
+        return response()->json([
+            'property' => [
+                'id' => $property->id,
+                'user_id' => $property->user_id,
+                'name' => trim((string) $property->name) ?: (($property->user?->name ?? 'Host') . "'s Homestay"),
+                'host_name' => $property->user?->name,
+                'host_email' => $property->user?->email,
+            ],
+            'month' => $month,
+            'calendar' => $calendar,
+            'reasons' => $reasons,
+            'counts' => $counts,
+            'last_confirmed_at' => $property->last_calendar_confirmed_at?->toIso8601String(),
+            'is_stale' => is_null($property->last_calendar_confirmed_at)
+                || $property->last_calendar_confirmed_at < now()->subDays($staleDays),
         ]);
     }
 
@@ -75,6 +145,12 @@ class AdminChangesController extends Controller
                 : (json_decode($changeRequest->proposed_data, true) ?? []);
 
             $filteredData = array_intersect_key($proposedData, array_flip($safeFields));
+            if (array_key_exists('name', $filteredData)) {
+                $filteredData['name'] = Property::ensureHomestaySuffix(
+                    $filteredData['name'],
+                    $property->user?->name
+                );
+            }
             $property->fill($filteredData);
             $property->save();
         }

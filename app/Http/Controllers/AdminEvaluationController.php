@@ -138,8 +138,10 @@ class AdminEvaluationController extends Controller
                     ? $application->answers
                     : (json_decode($application->answers, true) ?? []);
 
-                $propertyName = $answers['property_name']
-                    ?? ($application->user->name . ' Home');
+                $propertyName = Property::ensureHomestaySuffix(
+                    $answers['property_name'] ?? null,
+                    $answers['host_names'] ?? $application->user?->name
+                );
 
                 Property::create([
                     'user_id' => $application->user_id,

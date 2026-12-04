@@ -121,12 +121,14 @@ Route::middleware('auth:sanctum')->group(function () {
             ->middleware('throttle:10,1');
 
         Route::get('/changes', [AdminChangesController::class, 'index']);
+        Route::get('/calendars/{propertyId}', [AdminChangesController::class, 'showCalendar']);
         Route::post('/changes/{id}/approve', [AdminChangesController::class, 'approveChange']);
         Route::post('/changes/{id}/reject', [AdminChangesController::class, 'rejectChange']);
         Route::post('/calendars/block', [AdminChangesController::class, 'blockDates']);
         Route::get('/documents/{docId}/view', [AdminChangesController::class, 'viewDocument']);
         Route::put('/documents/{docId}/review', [AdminChangesController::class, 'reviewDocument']);
 
+        Route::get('/reports', [AdminSettingsController::class, 'reports']);
         Route::get('/settings', [AdminSettingsController::class, 'index']);
         Route::put('/settings', [AdminSettingsController::class, 'update']);
         Route::get('/settings/whatsapp-template', [AdminWhatsAppController::class, 'getTemplate']);

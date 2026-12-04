@@ -2,11 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AccessRequest;
 use App\Models\Agreement;
 use App\Models\AuditLog;
+use App\Models\AvailabilityDate;
+use App\Models\ComplianceDocument;
+use App\Models\ContactMessage;
 use App\Models\HostApplication;
+use App\Models\Invitation;
 use App\Models\MessageTemplate;
+use App\Models\Property;
 use App\Models\Setting;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -207,5 +214,77 @@ class AdminSettingsController extends Controller
             ->paginate(50);
 
         return response()->json($logs);
+    }
+
+    /**
+     * GET /api/admin/reports?period=daily|weekly|monthly
+     */
+    public function reports(Request $request): JsonResponse
+    {
+        $period = $request->query('period', 'weekly');
+        if (!in_array($period, ['daily', 'weekly', 'monthly'], true)) {
+            $period = 'weekly';
+        }
+
+        $since = match ($period) {
+            'daily' => now()->startOfDay(),
+            'weekly' => now()->subDays(7)->startOfDay(),
+            'monthly' => now()->subDays(30)->startOfDay(),
+        };
+
+        $metrics = [
+            'access_requests' => [
+                'label' => 'New Access Requests',
+                'period_count' => AccessRequest::where('created_at', '>=', $since)->count(),
+                'total_count' => AccessRequest::count(),
+            ],
+            'invitations_sent' => [
+                'label' => 'Host Invitations Sent',
+                'period_count' => Invitation::where('created_at', '>=', $since)->count(),
+                'total_count' => Invitation::count(),
+            ],
+            'invitations_accepted' => [
+                'label' => 'Invitations Accepted',
+                'period_count' => Invitation::whereNotNull('accepted_at')->where('accepted_at', '>=', $since)->count(),
+                'total_count' => Invitation::whereNotNull('accepted_at')->count(),
+            ],
+            'applications_submitted' => [
+                'label' => 'Host Applications Submitted',
+                'period_count' => HostApplication::whereNotNull('submitted_at')->where('submitted_at', '>=', $since)->count(),
+                'total_count' => HostApplication::whereNotNull('submitted_at')->count(),
+            ],
+            'new_hosts' => [
+                'label' => 'Approved / Active Hosts',
+                'period_count' => User::where('role', 'host')->whereIn('access_level', ['approved', 'active'])->where('created_at', '>=', $since)->count(),
+                'total_count' => User::where('role', 'host')->whereIn('access_level', ['approved', 'active'])->count(),
+            ],
+            'verified_documents' => [
+                'label' => 'Verified Compliance Documents',
+                'period_count' => ComplianceDocument::where('status', 'verified')->where('updated_at', '>=', $since)->count(),
+                'total_count' => ComplianceDocument::where('status', 'verified')->count(),
+            ],
+            'calendar_confirmations' => [
+                'label' => 'Host Calendar Confirmations',
+                'period_count' => Property::whereNotNull('last_calendar_confirmed_at')->where('last_calendar_confirmed_at', '>=', $since)->count(),
+                'total_count' => Property::whereNotNull('last_calendar_confirmed_at')->count(),
+            ],
+            'open_dates' => [
+                'label' => 'Open Availability Dates (Upcoming)',
+                'period_count' => AvailabilityDate::where('date', '>=', now()->toDateString())->where('status', 'open')->where('updated_at', '>=', $since)->count(),
+                'total_count' => AvailabilityDate::where('date', '>=', now()->toDateString())->where('status', 'open')->count(),
+            ],
+            'contact_messages' => [
+                'label' => 'Contact / Guest Enquiries',
+                'period_count' => ContactMessage::where('created_at', '>=', $since)->count(),
+                'total_count' => ContactMessage::count(),
+            ],
+        ];
+
+        return response()->json([
+            'period' => $period,
+            'since' => $since->toIso8601String(),
+            'generated_at' => now()->toIso8601String(),
+            'metrics' => $metrics,
+        ]);
     }
 }

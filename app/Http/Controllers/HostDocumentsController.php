@@ -40,7 +40,7 @@ class HostDocumentsController extends Controller
         $user = $request->user();
 
         $data = $request->validate([
-            'document_type' => ['required', 'in:licence,tax_records,insurance,safety'],
+            'document_type' => ['required', 'in:licence,tax_records,insurance,safety,id_passport'],
             'file' => ['required', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png'],
             'expires_at' => ['nullable', 'date', 'after:today'],
         ]);
