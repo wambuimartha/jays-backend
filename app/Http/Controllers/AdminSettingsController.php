@@ -79,12 +79,17 @@ class AdminSettingsController extends Controller
                 'created_at' => $log->created_at?->toIso8601String(),
             ]);
 
+        $admins = User::where('role', 'staff')
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'phone', 'status', 'last_login_at', 'created_at']);
+
         return response()->json([
             'settings'     => $settings,
             'agreements'   => $agreements,
             'templates'    => $templates,
             'archive_list' => $archiveList,
             'audit_log'    => $auditLog,
+            'admins'       => $admins,
         ]);
     }
 
@@ -285,6 +290,86 @@ class AdminSettingsController extends Controller
             'since' => $since->toIso8601String(),
             'generated_at' => now()->toIso8601String(),
             'metrics' => $metrics,
+        ]);
+    }
+
+    /**
+     * POST /api/admin/admins
+     */
+    public function createAdmin(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name'  => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $email = strtolower(trim($data['email']));
+        $existing = User::where('email', $email)->first();
+
+        if ($existing) {
+            $msg = $existing->isStaff()
+                ? 'This email is already registered as an admin.'
+                : 'This email belongs to a host account. Use a separate email for admin access.';
+
+            return response()->json(['message' => $msg], 422);
+        }
+
+        $admin = User::create([
+            'name'         => trim($data['name']),
+            'email'        => $email,
+            'phone'        => !empty($data['phone']) ? trim($data['phone']) : null,
+            'role'         => 'staff',
+            'status'       => 'active',
+            'access_level' => 'active',
+        ]);
+
+        audit('admin.staff.created', $admin, [
+            'admin_id' => $admin->id,
+            'email'    => $admin->email,
+            'name'     => $admin->name,
+        ]);
+
+        return response()->json([
+            'message' => 'Admin account created. They can sign in with a one-time code at /login.',
+            'admin'   => [
+                'id'            => $admin->id,
+                'name'          => $admin->name,
+                'email'         => $admin->email,
+                'phone'         => $admin->phone,
+                'status'        => $admin->status,
+                'last_login_at' => null,
+                'created_at'    => $admin->created_at?->toIso8601String(),
+            ],
+        ], 201);
+    }
+
+    /**
+     * PUT /api/admin/admins/{id}/status
+     */
+    public function toggleAdminStatus(Request $request, int $id): JsonResponse
+    {
+        if ($request->user()->id === $id) {
+            return response()->json([
+                'message' => 'You cannot deactivate your own admin account.',
+            ], 422);
+        }
+
+        $admin = User::where('role', 'staff')->findOrFail($id);
+        $newStatus = $admin->status === 'active' ? 'suspended' : 'active';
+        $admin->update(['status' => $newStatus]);
+
+        audit('admin.staff.status_updated', $admin, [
+            'admin_id' => $admin->id,
+            'status'   => $newStatus,
+        ]);
+
+        return response()->json([
+            'message' => $newStatus === 'active' ? 'Admin reactivated.' : 'Admin suspended.',
+            'admin'   => [
+                'id'     => $admin->id,
+                'status' => $admin->status,
+            ],
         ]);
     }
 }

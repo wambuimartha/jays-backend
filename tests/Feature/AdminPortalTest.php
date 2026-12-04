@@ -25,6 +25,31 @@ class AdminPortalTest extends TestCase
         $this->actingAs($host, 'sanctum')
             ->getJson('/api/admin/dashboard')
             ->assertStatus(403);
+
+        $this->actingAs($host, 'sanctum')
+            ->postJson('/api/admin/admins', ['name' => 'Fake Admin', 'email' => 'fake@example.com'])
+            ->assertStatus(403);
+    }
+
+    public function test_staff_can_add_another_admin(): void
+    {
+        $staff = User::factory()->create(['role' => 'staff', 'status' => 'active']);
+
+        $res = $this->actingAs($staff, 'sanctum')
+            ->postJson('/api/admin/admins', [
+                'name' => 'Second Admin',
+                'email' => 'second.admin@example.com',
+                'phone' => '+254712345678',
+            ]);
+
+        $res->assertStatus(201)
+            ->assertJsonPath('admin.email', 'second.admin@example.com');
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'second.admin@example.com',
+            'role' => 'staff',
+            'status' => 'active',
+        ]);
     }
 
     public function test_staff_can_use_admin_dashboard_requests_evaluation_hosts_and_settings(): void

@@ -137,5 +137,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/templates/{id}', [AdminSettingsController::class, 'updateTemplate']);
         Route::get('/audit-log', [AdminSettingsController::class, 'auditLog']);
         Route::delete('/archive/{id}', [AdminSettingsController::class, 'purgeArchive']);
+        Route::post('/admins', [AdminSettingsController::class, 'createAdmin']);
+        Route::put('/admins/{id}/status', [AdminSettingsController::class, 'toggleAdminStatus']);
     });
 });
