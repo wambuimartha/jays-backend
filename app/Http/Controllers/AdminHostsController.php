@@ -102,14 +102,14 @@ class AdminHostsController extends Controller
                 ->where('date', '>=', now()->toDateString())
                 ->orderBy('date')
                 ->limit(120)
-                ->get(['id', 'date', 'status', 'note'])
+                ->get(['id', 'date', 'status', 'reason as note'])
             : collect();
 
         // Application & property photos
         $applicationPhotos = $application
             ? PropertyPhoto::where('application_id', $application->id)
                 ->orderBy('order')
-                ->get(['id', 'caption', 'order', 'created_at'])
+                ->get(['id', 'property_id', 'caption', 'order', 'created_at'])
             : collect();
 
         $propertyPhotos = $property
@@ -198,7 +198,7 @@ class AdminHostsController extends Controller
     public function uploadPhoto(Request $request, int $id): JsonResponse
     {
         $request->validate([
-            'photo'   => ['required', 'image', 'max:5120'],
+            'photo'   => ['required', 'image', 'mimes:jpeg,jpg,png,webp,gif', 'max:15360'],
             'caption' => ['nullable', 'string', 'max:200'],
         ]);
 
@@ -238,6 +238,37 @@ class AdminHostsController extends Controller
                 'created_at' => $photo->created_at,
             ],
         ], 201);
+    }
+
+    // POST /api/admin/photos/{photoId}/verify-to-property
+    public function promotePhoto(int $photoId): JsonResponse
+    {
+        $photo = PropertyPhoto::findOrFail($photoId);
+        $application = $photo->application_id ? HostApplication::find($photo->application_id) : null;
+        if (!$application) {
+            return response()->json(['message' => 'Photo is not linked to a host application.'], 422);
+        }
+
+        $user = User::findOrFail($application->user_id);
+        $property = Property::firstOrCreate(
+            ['user_id' => $user->id],
+            [
+                'name'   => ($user->name ?: 'Host') . "'s Homestay",
+                'status' => $user->status === 'active' ? 'active' : 'draft',
+            ]
+        );
+
+        $photo->update(['property_id' => $property->id]);
+
+        audit('admin.host.photo_verified_to_property', $property, [
+            'photo_id' => $photo->id,
+            'host_id'  => $user->id,
+        ]);
+
+        return response()->json([
+            'message' => 'Photo verified and added to host property.',
+            'data'    => $photo->fresh(),
+        ]);
     }
 
     // DELETE /api/admin/photos/{photoId}

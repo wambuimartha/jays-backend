@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ApplicationReference;
 use App\Models\HostApplication;
+use App\Models\Property;
 use App\Models\PropertyPhoto;
 use App\Models\VerificationStep;
 use Illuminate\Http\JsonResponse;
@@ -127,6 +128,28 @@ class HostApplicationController extends Controller
             $user->update(['whatsapp_opt_in' => true]);
         }
 
+        // Sync application answers into the host's Property record
+        $answers = $request->answers ?? [];
+        $categoryRaw = strtolower((string) ($answers['category'] ?? 'home_stay'));
+        $category = str_replace(['-', ' '], '_', $categoryRaw);
+        if (!in_array($category, ['home_stay', 'farm_stay', 'guest_house'], true)) {
+            $category = 'home_stay';
+        }
+        $hostNames = trim((string) ($answers['host_names'] ?? $user->name ?? 'Host'));
+        Property::updateOrCreate(
+            ['user_id' => $user->id],
+            [
+                'name' => $hostNames !== '' ? "{$hostNames}'s Homestay" : 'My Homestay',
+                'category' => $category,
+                'property_type' => $answers['property_type'] ?? 'Private room',
+                'guest_access' => $answers['guest_access'] ?? 'Private room',
+                'city_neighbourhood' => $answers['location'] ?? null,
+                'description' => $answers['guest_space_description'] ?? null,
+                'amenities' => $answers['amenities'] ?? [],
+                'safety_features' => !empty($answers['clean_and_safe']) ? [$answers['clean_and_safe']] : [],
+            ]
+        );
+
         // Sync references from answers
         $refs = $request->input('answers.references', []);
         if (!empty($refs)) {
@@ -173,7 +196,7 @@ class HostApplicationController extends Controller
         }
 
         $request->validate([
-            'photo' => ['required', 'image', 'max:5120'], // 5 MB
+            'photo' => ['required', 'image', 'mimes:jpeg,jpg,png,webp,gif', 'max:15360'], // 15 MB
             'caption' => ['nullable', 'string', 'max:200'],
         ]);
 

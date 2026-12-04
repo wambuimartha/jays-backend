@@ -114,6 +114,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/hosts', [AdminHostsController::class, 'index']);
         Route::get('/hosts/{id}', [AdminHostsController::class, 'show']);
         Route::post('/hosts/{id}/photos', [AdminHostsController::class, 'uploadPhoto']);
+        Route::post('/photos/{photoId}/verify-to-property', [AdminHostsController::class, 'promotePhoto']);
         Route::delete('/photos/{photoId}', [AdminHostsController::class, 'deletePhoto']);
         Route::post('/hosts/{id}/enforce', [AdminHostsController::class, 'enforce']);
         Route::post('/hosts/{host}/whatsapp-nudge', [AdminWhatsAppController::class, 'nudgeHost'])

@@ -83,7 +83,8 @@ class AdminWhatsAppController extends Controller
 
         $firstName = explode(' ', trim((string) ($host->name ?: 'Host')))[0] ?: 'Host';
         $template = (string) setting('whatsapp_nudge_template', self::DEFAULT_TEMPLATE);
-        $message = str_replace('{name}', $firstName, $template);
+        $loginUrl = rtrim((string) config('jays.frontend_url'), '/') . '/login';
+        $message = str_replace('{name}', $firstName, $template) . "\n\nSign in: {$loginUrl}";
 
         try {
             $result = $notifier->buildNudge($host, $request->user(), $message);
